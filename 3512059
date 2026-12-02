@@ -1,0 +1,707 @@
+if not _G.a月亮湾_notice_show then
+   ShowGameTipsWithoutFilter("#cFF7aada月亮湾注入成功加载成功")
+   ShowGameTipsWithoutFilter("#cFF7aad欢迎使用月亮湾")
+   _G.a月亮湾_notice_show = true
+end
+local EAnb66678 = "/storage/emulated/0/a月亮湾/"
+-- ★★★ 只在第一次执行时初始化全局变量 ★★★
+if not _G.__initialized then
+    _G.__initialized = true
+    _G.免广告启用 = false
+    _G.全皮肤启用 = false
+    _G.队长进房启用 = false
+    _G._speak = false
+    _G.__魂环开启 = false
+    _G.__超级音符开启 = false
+    _G.__音符特效开启 = false
+    _G.__随机烟花开启 = false
+    _G.__改名已执行 = false
+    _G.__上次状态 = {}
+    _G.__发言线程启动 = false
+
+    -- 新增全局标志
+    _G.__屏蔽死亡UI开启 = false
+    _G.__防止假死开启 = false
+    _G.__爬行开启 = false
+    _G.__彩色聊天开启 = false
+    _G.__防假死线程启动 = false
+
+    -- ★ 启动扫描：记录所有文件初始状态，不触发 ★
+    local 功能列表 = {
+        "队长进房", "获取皮肤", "免广告", "魂环", "改名", "超级音符特效", "音符特效", "随机烟花",
+        "屏蔽死亡UI", "防止假死", "获取全喷漆", "幻影旋转", "返回出生点",
+        "打开工匠台", "人物大小", "爬行", "彩色聊天", "创建云服",
+        "追踪玩家", "获取迷你点"
+    }
+    for _, ft in ipairs(功能列表) do
+        local f = io.open(EAnb66678 .. ft, "rb")
+        if f then
+            local c = f:read("*a")
+            f:close()
+            if c then
+                _G.__上次状态[ft] = (c:gsub("^%s+", ""):gsub("%s+$", ""))
+            end
+        end
+    end
+end
+
+local function readFileFull(path)
+    local f = io.open(path,"r")
+    if not f then return nil end
+    local c = f:read("*a")
+    f:close()
+    if not c then return nil end
+    return (c:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function readFileRaw(path)
+    local f = io.open(path, "rb")
+    if not f then return nil end
+    local c = f:read("*a")
+    f:close()
+    return c
+end
+
+function load_msg(msg)
+    if type(msg) == "function" then
+        local ok, err = pcall(msg)
+        if not ok then
+            ShowGameTipsWithoutFilter("执行错误: "..tostring(err))
+        end
+    else
+        local success, result = pcall(loadstring, msg)
+        if success and type(result) == "function" then
+            result()
+        end
+    end
+end
+
+function os_load(ft, msgis, msgno)
+    local path = EAnb66678 .. ft
+    local f = io.open(path, "rb")
+    if not f then
+        _G.__上次状态[ft] = nil
+        return
+    end
+    local content = f:read("*a")
+    f:close()
+    if not content or #content == 0 then return end
+
+    content = content:gsub("^%s+", ""):gsub("%s+$", "")
+
+    if content ~= _G.__上次状态[ft] then
+        _G.__上次状态[ft] = content
+        if content == "1" then
+            load_msg(msgis)
+        elseif content == "0" then
+            load_msg(msgno)
+        end
+    end
+end
+
+local function safeRun(func)
+    local ok,err = pcall(func)
+    if not ok then
+        ShowGameTipsWithoutFilter("Error 错误:"..tostring(err))
+    end
+end
+
+--==================== 功能函数区 ====================
+
+--=========队长进房=========
+function 队长进房开启()
+    safeRun(function()
+        if ClientCurGame and ClientCurGame:isInGame() then
+            _G.队长进房启用 = true
+            local content = { id = 1, uin = 1000, vipTime = 9999 }
+            SandboxLuaMsg["sendToHost"]("DISPATCHER_BROADCAST_FROM_CLIENT", content)
+            ShowGameTipsWithoutFilter("#K队长进房开启成功")
+        else
+            ShowGameTipsWithoutFilter("#K请先进房间")
+        end
+    end)
+end
+function 队长进房关闭()
+    _G.队长进房启用 = false
+    ShowGameTipsWithoutFilter("#K队长进房已关闭")
+end
+
+--=========获取皮肤=========
+function 获取皮肤开启()
+    safeRun(function()
+        _G.全皮肤启用 = true
+        AccountManager:getAccountData().Account.BillDataSvr.RoleSkinNum = 1000
+        local t = {}
+        for i = 1, 1000 do t[i] = {ExpireTime = -1, SkinID = i} end
+        AccountManager:getAccountData().Account.BillDataSvr.RoleSkinInfo = t
+        AccountManager.useRoleSkinModel = function(self, skinid) return true end
+        ShowGameTipsWithoutFilter('#K全皮肤开启成功')
+    end)
+end
+function 获取皮肤关闭()
+    _G.全皮肤启用 = false
+    AccountManager:getAccountData().Account.BillDataSvr.RoleSkinNum = 0
+    AccountManager:getAccountData().Account.BillDataSvr.RoleSkinInfo = {}
+    AccountManager.useRoleSkinModel = nil
+    ShowGameTipsWithoutFilter("#K全皮肤已关闭")
+end
+
+--=========免广告=========
+local old_TriggerToPlayADWithMsgbox
+local old_TriggerToPlayADWithMsgboxNew
+function 免广告开启()
+    if _G.免广告启用 then return end
+    if not old_TriggerToPlayADWithMsgbox then
+        old_TriggerToPlayADWithMsgbox = TriggerToPlayADWithMsgbox
+        old_TriggerToPlayADWithMsgboxNew = TriggerToPlayADWithMsgboxNew
+    end
+    _G.免广告启用 = true
+
+    function DeveloperStoreItemADBtn(param)
+        isExtract = param.isExtract
+        GetInst("DevelopStoreDataManager"):SetUserClickPropNumber(
+            GetInst("DevelopStoreDataManager"):GetUserClickPropNumber(),
+            param and param.propId
+        )
+        entryType = param.entryType
+        threadpool:work(function()
+            DeveloperStoreAdGetItem(false, "")
+        end)
+    end
+
+    function TriggerToPlayADWithMsgbox(adname, _successCallback, _failedCallBack, msg, triggerID)
+        _successCallback()
+    end
+    function TriggerToPlayADWithMsgboxNew(adname, _successCallback, _failedCallBack, msg, triggerID)
+        _successCallback()
+    end
+
+    ShowGameTipsWithoutFilter("#K免广告开启成功")
+end
+function 免广告关闭()
+    _G.免广告启用 = false
+    ShowGameTipsWithoutFilter("#K免广告已关闭")
+end
+
+--=========自动发言=========
+function 自动发言开启()
+    if _G._speak then return end
+    _G._speak = true
+    ShowGameTipsWithoutFilter('#K自动发言开启成功')
+
+    threadpool:work(function()
+        local c = 1
+        while _G._speak do
+            local ok, err = pcall(function()
+                if ClientCurGame and ClientCurGame:isInGame() then
+                    local text = ""
+                    local f = io.open(EAnb66678 .. "发言内容", "rb")
+                    if f then
+                        local content = f:read("*a")
+                        f:close()
+                        if content then 
+                            text = (content:gsub("[\r\n]+$", ""))
+                        end
+                    end
+                    if text == "" then text = "Hello" end
+
+                    ClientCurGame:sendChat(text .. c)
+                    c = c + 1
+                end
+            end)
+            if not ok then
+                ShowGameTipsWithoutFilter("发送错误: "..tostring(err))
+            end
+
+            local wait_ms = 1000
+            local f2 = io.open(EAnb66678 .. "发言间隔", "rb")
+            if f2 then
+                local s = f2:read("*a")
+                f2:close()
+                if s then
+                    local n_str = s:gsub("%s+", "")
+                    local n = tonumber(n_str)
+                    if n and n >= 100 then wait_ms = n end
+                end
+            end
+            threadpool:wait(wait_ms / 1000)
+        end
+    end)
+end
+function 自动发言关闭()
+    _G._speak = false
+    ShowGameTipsWithoutFilter("#K自动发言已关闭")
+end
+
+--=========魂环特效=========
+local function 魂环特效()
+    local x, y, z = CurMainPlayer:getPosition(0, 0, 0)
+    local new_x = x / 100
+    local new_y = y / 100
+    local new_z = z / 100
+
+    CurWorld:playSoundAndParticleEffect(new_x, new_y, new_z, 'ent.3501.move1', 100, 50, false, new_x, new_y, new_z, 0, 1, 100)
+
+    CurWorld:playSoundAndParticleEffect(new_x, new_y, new_z, 0, 0, 0, 0, new_x, new_y, new_z, 'particles/dl_golden.ent', 12, 20)
+    threadpool:wait(0.1)
+    CurWorld:playSoundAndParticleEffect(new_x, new_y, new_z, 0, 0, 0, 0, new_x, new_y, new_z, 'particles/dl_gules.ent', 10, 20)
+    threadpool:wait(0.1)
+    CurWorld:playSoundAndParticleEffect(new_x, new_y, new_z, 0, 0, 0, 0, new_x, new_y, new_z, 'particles/dl_black.ent', 8, 20)
+    threadpool:wait(0.1)
+    CurWorld:playSoundAndParticleEffect(new_x, new_y, new_z, 0, 0, 0, 0, new_x, new_y, new_z, 'particles/dl_purple.ent', 6, 20)
+    threadpool:wait(0.1)
+    CurWorld:playSoundAndParticleEffect(new_x, new_y, new_z, 0, 0, 0, 0, new_x, new_y, new_z, 'particles/dl_white.ent', 4, 20)
+    threadpool:wait(0.1)
+    CurWorld:playSoundAndParticleEffect(new_x, new_y, new_z, 0, 0, 0, 0, new_x, new_y, new_z, 'particles/dl_yellow.ent', 2, 20)
+end
+
+function 魂环开启()
+    if _G.__魂环开启 then return end
+    _G.__魂环开启 = true
+    ShowGameTipsWithoutFilter("#K魂环开启成功")
+
+    threadpool:work(function()
+        while _G.__魂环开启 do
+            if ClientCurGame and ClientCurGame:isInGame() then
+                pcall(魂环特效)
+            end
+            threadpool:wait(0.4)
+        end
+    end)
+end
+function 魂环关闭()
+    _G.__魂环开启 = false
+    ShowGameTipsWithoutFilter("#K魂环已关闭")
+end
+
+--=========改名=========
+function 改名开启()
+    if _G.__改名已执行 then
+        ShowGameTipsWithoutFilter("#K改名已执行过，如需再次改名请先关闭")
+        return
+    end
+    _G.__改名已执行 = true
+
+    safeRun(function()
+        local name = readFileFull(EAnb66678 .. "改名内容")
+        if not name or name == "" then
+            ShowGameTipsWithoutFilter("#K改名内容为空")
+            return
+        end
+        if #name > 29 then
+            ShowGameTipsWithoutFilter("#K名字不可设置太长")
+            return
+        end
+        if ClientCurGame and ClientCurGame:isInGame() then
+            local param = {name = name, targetid = AccountManager:getUin()}
+            ScriptSupportTask:reportTaskToHost(SSTASKID.ACTOR_SET_NAME, param)
+            local param2 = {show = true, targetid = AccountManager:getUin()}
+            ScriptSupportTask:reportTaskToHost(SSTASKID.ACTOR_SHOW_NAME, param2)
+            ShowGameTipsWithoutFilter("#K改名成功 -> " .. name)
+        else
+            ShowGameTipsWithoutFilter("#K请先进入游戏")
+        end
+    end)
+end
+function 改名关闭()
+    _G.__改名已执行 = false
+    ShowGameTipsWithoutFilter("#K改名已重置，可再次使用")
+end
+
+--=========超级音符特效=========
+local function 超级音符特效()
+    local x, y, z = CurMainPlayer:getPosition(0, 0, 0)
+    local new_x = x / 100
+    local new_y = y / 100
+    local new_z = z / 100
+    CurWorld:playSoundAndParticleEffect(new_x, new_y, new_z, 0, 0, 0, 0, new_x, new_y, new_z, 'particles/music01.ent', 999, 100)
+    CurWorld:playSoundAndParticleEffect(new_x, new_y, new_z, 0, 0, 0, 0, new_x, new_y, new_z, 'particles/music02.ent', 999, 100)
+end
+
+function 超级音符特效开启()
+    if _G.__超级音符开启 then return end
+    _G.__超级音符开启 = true
+    ShowGameTipsWithoutFilter("#K超级音符特效开启成功")
+
+    threadpool:work(function()
+        while _G.__超级音符开启 do
+            if ClientCurGame and ClientCurGame:isInGame() then
+                pcall(超级音符特效)
+            end
+            threadpool:wait(1)
+        end
+    end)
+end
+function 超级音符特效关闭()
+    _G.__超级音符开启 = false
+    ShowGameTipsWithoutFilter("#K超级音符特效已关闭")
+end
+
+--=========音符特效=========
+local function 音符特效()
+    local x, y, z = CurMainPlayer:getPosition(0, 0, 0)
+    local new_x = x / 100
+    local new_y = y / 100
+    local new_z = z / 100
+    CurWorld:playSoundAndParticleEffect(new_x, new_y, new_z, 0, 0, 0, 0, new_x, new_y, new_z, 'particles/music01.ent', 1, 100)
+    CurWorld:playSoundAndParticleEffect(new_x, new_y, new_z, 0, 0, 0, 0, new_x, new_y, new_z, 'particles/music02.ent', 1, 100)
+end
+
+function 音符特效开启()
+    if _G.__音符特效开启 then return end
+    _G.__音符特效开启 = true
+    ShowGameTipsWithoutFilter("#K音符特效开启成功")
+
+    threadpool:work(function()
+        while _G.__音符特效开启 do
+            if ClientCurGame and ClientCurGame:isInGame() then
+                pcall(音符特效)
+            end
+            threadpool:wait(1)
+        end
+    end)
+end
+function 音符特效关闭()
+    _G.__音符特效开启 = false
+    ShowGameTipsWithoutFilter("#K音符特效已关闭")
+end
+
+--=========随机烟花=========
+local function 随机烟花循环()
+    while _G.__随机烟花开启 do
+        local p = ClientCurGame:getPlayerByUin(AccountManager:getUin())
+        if p then
+            p:createFirework(13, math.random(150502, 150505))
+        end
+        threadpool:wait(0.5)
+    end
+end
+
+function 随机烟花开启()
+    if _G.__随机烟花开启 then return end
+    _G.__随机烟花开启 = true
+    ShowGameTipsWithoutFilter("#K随机烟花开启成功")
+    threadpool:work(随机烟花循环)
+end
+function 随机烟花关闭()
+    _G.__随机烟花开启 = false
+    ShowGameTipsWithoutFilter("#K随机烟花已关闭")
+end
+
+--=========屏蔽死亡UI=========
+function 屏蔽死亡UI开启()
+    if _G.__屏蔽死亡UI开启 then return end
+    _G.__屏蔽死亡UI开启 = true
+    local m = GetInst("MiniUIManager")
+    if m then
+        m._origOpenUI = m.OpenUI
+        m.OpenUI = function(s, n, ...)
+            if n == "DeathFrame" or n == "BattleDeathFrame" then
+                return
+            end
+            return m._origOpenUI(s, n, ...)
+        end
+    end
+    ShowGameTipsWithoutFilter("#K屏蔽死亡UI开启成功")
+end
+function 屏蔽死亡UI关闭()
+    _G.__屏蔽死亡UI开启 = false
+    local m = GetInst("MiniUIManager")
+    if m and m._origOpenUI then
+        m.OpenUI = m._origOpenUI
+        m._origOpenUI = nil
+    end
+    ShowGameTipsWithoutFilter("#K屏蔽死亡UI已关闭")
+end
+
+--=========防止假死=========
+function 防止假死开启()
+    if _G.__防止假死开启 then return end
+    _G.__防止假死开启 = true
+    ShowGameTipsWithoutFilter("#K防止假死开启成功")
+
+    if not _G.__防假死线程启动 then
+        _G.__防假死线程启动 = true
+        threadpool:work(function()
+            while _G.__防止假死开启 do
+                pcall(function()
+                    SandboxLuaMsg.sendToHost(SANDBOX_LUAMSG_NAME.GLOBAL.MULTII_GAME_MEMBER_ON_RESUME_TOHOST, {})
+                end)
+                threadpool:wait(0.01)
+            end
+            _G.__防假死线程启动 = false
+        end)
+    end
+end
+function 防止假死关闭()
+    _G.__防止假死开启 = false
+    ShowGameTipsWithoutFilter("#K防止假死已关闭")
+end
+
+--=========获取全喷漆=========
+function 获取全喷漆开启()
+    safeRun(function()
+        for i = 1, 999 do
+            GetInst("ShopPaintDataManager"):addOwnedPaint({ownedTime = -1, spray_id = i})
+        end
+        ShowGameTipsWithoutFilter("#K获取全喷漆成功")
+    end)
+end
+function 获取全喷漆关闭()
+    -- 一次性功能，无需关闭
+end
+
+--=========幻影旋转=========
+function 幻影旋转开启()
+    safeRun(function()
+        if CurMainPlayer then
+            CurMainPlayer:PlayAnimByName(600197, 1, true)
+            ShowGameTipsWithoutFilter("#K幻影旋转执行")
+        end
+    end)
+end
+function 幻影旋转关闭()
+    -- 一次性功能
+end
+
+--=========返回出生点=========
+function 返回出生点开启()
+    safeRun(function()
+        if CurMainPlayer then
+            CurMainPlayer:teleportHome()
+            ShowGameTipsWithoutFilter("#K已传送回出生点")
+        end
+    end)
+end
+function 返回出生点关闭()
+    -- 一次性功能
+end
+
+--=========打开工匠台=========
+function 打开工匠台开启()
+    safeRun(function()
+        GetInst("UGCCommon"):OpenUI("ToolBoxFrame", "miniui/miniworld/adventure", "ToolBoxFrameAutoGen")
+        ShowGameTipsWithoutFilter("#K打开工匠台")
+    end)
+end
+function 打开工匠台关闭()
+    -- 一次性功能
+end
+
+--=========人物大小=========
+function 人物大小开启()
+    safeRun(function()
+        local v_str = readFileFull(EAnb66678 .. "人物大小数值")
+        local v = tonumber(v_str)
+        if not v then
+            ShowGameTipsWithoutFilter("#K人物大小数值无效")
+            return
+        end
+        if CurMainPlayer then
+            CurMainPlayer:setCustomScale(v)
+            CurMainPlayer:syncCustomScale()
+            ShowGameTipsWithoutFilter("#K人物大小已设为 " .. v)
+        end
+    end)
+end
+function 人物大小关闭()
+    -- 可选恢复默认，这里留空
+end
+
+--=========爬行=========
+function 爬行开启()
+    if _G.__爬行开启 then return end
+    _G.__爬行开启 = true
+    threadpool:work(function()
+        local isInGame = ClientCurGame and ClientCurGame:isInGame()
+        if isInGame then
+            threadpool:wait(0.01)
+            local playerid = AccountManager:getUin()
+            UGCGetInst('DataSycMgr'):SyncPackByMethod('Player', 'SetCrawl', playerid, true)
+            ShowGameTipsWithoutFilter("#K爬行开启成功")
+        else
+            ShowGameTipsWithoutFilter('#K请先进入房间')
+        end
+    end)
+end
+function 爬行关闭()
+    if not _G.__爬行开启 then return end
+    _G.__爬行开启 = false
+    threadpool:work(function()
+        local isInGame = ClientCurGame and ClientCurGame:isInGame()
+        if isInGame then
+            threadpool:wait(0.01)
+            local playerid = AccountManager:getUin()
+            UGCGetInst('DataSycMgr'):SyncPackByMethod('Player', 'SetCrawl', playerid, false)
+            ShowGameTipsWithoutFilter("#K爬行关闭成功")
+        else
+            ShowGameTipsWithoutFilter('#K请先进入房间')
+        end
+    end)
+end
+
+--=========彩色聊天=========
+function 彩色聊天开启()
+    if _G.__彩色聊天开启 then
+        ShowGameTipsWithoutFilter("#K彩色聊天已开启")
+        return
+    end
+    _G.__彩色聊天开启 = true
+    if ClientCurGame._ps_color_chat then
+        ShowGameTipsWithoutFilter("#K彩色聊天已开启")
+        return
+    end
+    ClientCurGame._ps_color_chat = true
+    local orig = ClientCurGame.sendChat
+    ClientCurGame._ps_orig_sendChat = orig
+    local function padHex(n)
+        return string.format('%02X', n)
+    end
+    local function getGradientColor(i, total)
+        if total <= 1 then return '#cFFAAFF' end
+        local ratio = (i - 1) / (total - 1)
+        local r = math.floor(255 + 0 * ratio + 0.5)
+        local g = math.floor(170 + (238 - 170) * ratio + 0.5)
+        local b = math.floor(255 + (187 - 255) * ratio + 0.5)
+        return '#c' .. padHex(r) .. padHex(g) .. padHex(b)
+    end
+    function ClientCurGame:sendChat(msg)
+        local chars = {}
+        local idx = 1
+        while idx <= #msg do
+            local b = msg:byte(idx)
+            local cl = 1
+            if b >= 192 and b <= 223 then cl = 2
+            elseif b >= 224 and b <= 239 then cl = 3
+            elseif b >= 240 and b <= 247 then cl = 4
+            end
+            table.insert(chars, msg:sub(idx, idx + cl - 1))
+            idx = idx + cl
+        end
+        local result = {}
+        for i, ch in ipairs(chars) do
+            table.insert(result, getGradientColor(i, #chars) .. ch)
+        end
+        orig(self, table.concat(result))
+    end
+    ShowGameTipsWithoutFilter("#K彩色聊天开启成功")
+end
+function 彩色聊天关闭()
+    if ClientCurGame._ps_orig_sendChat then
+        ClientCurGame.sendChat = ClientCurGame._ps_orig_sendChat
+        ClientCurGame._ps_color_chat = false
+        _G.__彩色聊天开启 = false
+        ShowGameTipsWithoutFilter("#K彩色聊天已关闭")
+    else
+        ShowGameTipsWithoutFilter("#K彩色聊天未开启或原始函数不存在")
+    end
+end
+
+--=========创建云服=========
+function 创建云服开启()
+    safeRun(function()
+        local num = WorldMgr:getWorldId()
+        GetInst('RoomService'):ReqCreateCloudRoomByMap(num, {forceQuickUpCSRoom = true}, nil, nil, nil)
+        ShowGameTipsWithoutFilter("#K创建云服请求已发送")
+    end)
+end
+function 创建云服关闭()
+    -- 一次性功能
+end
+
+--=========追踪玩家=========
+function 追踪玩家开启()
+    safeRun(function()
+        local targetUin = tonumber(readFileFull(EAnb66678 .. "追踪迷你号"))
+        if not targetUin then
+            ShowGameTipsWithoutFilter("#K追踪迷你号无效")
+            return
+        end
+        local roomInfo = GetInst("RoomService"):ReqQuickUpPlayerRoomInfo(targetUin, nil)
+        if roomInfo then
+            local roomid = roomInfo.roomid
+            local aid = roomInfo.aid
+            if roomid and roomid ~= "" and aid and aid ~= "" then
+                local ret = GetInst("RoomService"):ReqJoinDesQuickupCSRoom(roomid, {
+                    mustNopwd = true,
+                    room_from = "social",
+                    rentDebug = false,
+                    scene = 18,
+                    appid = 1000,
+                    outtime = 8,
+                    showLoadLoop = true
+                }, "", aid)
+                if ret then
+                    ShowGameTipsWithoutFilter("#K成功加入云服房间")
+                else
+                    ShowGameTipsWithoutFilter("#K房间人数已满")
+                end
+            else
+                ShowGameTipsWithoutFilter("#K获取房间信息失败")
+            end
+        else
+            ShowGameTipsWithoutFilter("#K玩家不在云服")
+        end
+    end)
+end
+function 追踪玩家关闭()
+    -- 一次性功能
+end
+
+--=========获取迷你点=========
+function 获取迷你点开启()
+    safeRun(function()
+        AccountManager:ad_finish(27, {platform_id = 1072})
+        ShowGameTipsWithoutFilter("#K获取迷你点成功")
+    end)
+end
+function 获取迷你点关闭()
+    -- 一次性功能
+end
+
+-- ★★★ 自动发言独立监听线程（只启动一次）★★★
+if not _G.__发言线程启动 then
+    _G.__发言线程启动 = true
+    threadpool:work(function()
+        while true do
+            threadpool:wait(0.5)
+            local path = EAnb66678 .. "自动发言"
+            local f = io.open(path, "rb")
+            if f then
+                local content = f:read("*a")
+                f:close()
+                if content then
+                    content = content:gsub("^%s+", ""):gsub("%s+$", "")
+                    if content == "1" and not _G._speak then
+                        自动发言开启()
+                    elseif content == "0" and _G._speak then
+                        自动发言关闭()
+                    end
+                end
+            end
+        end
+    end)
+end
+
+--==================== 注册 ====================
+os_load("队长进房", 队长进房开启, 队长进房关闭)
+os_load("获取皮肤", 获取皮肤开启, 获取皮肤关闭)
+os_load("免广告", 免广告开启, 免广告关闭)
+os_load("魂环", 魂环开启, 魂环关闭)
+os_load("改名", 改名开启, 改名关闭)
+os_load("超级音符特效", 超级音符特效开启, 超级音符特效关闭)
+os_load("音符特效", 音符特效开启, 音符特效关闭)
+os_load("随机烟花", 随机烟花开启, 随机烟花关闭)
+os_load("屏蔽死亡UI", 屏蔽死亡UI开启, 屏蔽死亡UI关闭)
+os_load("防止假死", 防止假死开启, 防止假死关闭)
+os_load("获取全喷漆", 获取全喷漆开启, 获取全喷漆关闭)
+os_load("幻影旋转", 幻影旋转开启, 幻影旋转关闭)
+os_load("返回出生点", 返回出生点开启, 返回出生点关闭)
+os_load("打开工匠台", 打开工匠台开启, 打开工匠台关闭)
+os_load("人物大小", 人物大小开启, 人物大小关闭)
+os_load("爬行", 爬行开启, 爬行关闭)
+os_load("彩色聊天", 彩色聊天开启, 彩色聊天关闭)
+os_load("创建云服", 创建云服开启, 创建云服关闭)
+os_load("追踪玩家", 追踪玩家开启, 追踪玩家关闭)
+os_load("获取迷你点", 获取迷你点开启, 获取迷你点关闭)
+-- ★ 自动发言不在这里注册，用上面的专用线程处理

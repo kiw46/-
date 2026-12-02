@@ -1,0 +1,707 @@
+if not _G.a月亮湾_notice_show then
+   ShowGameTipsWithoutFilter("#cFF7aada月亮湾注入成功加载成功")
+   MessageBox(4, '#cFF7aadaa月亮湾辅助公告\n\n欢迎使用a月亮湾辅助，希望大家能多多支持')
+   _G.a月亮湾_notice_show = true
+end
+local EAnb66678 = "/storage/emulated/0/a月亮湾/"
+-- ★★★ 只在第一次执行时初始化全局变量 ★★★
+if not _G.__initialized then
+    _G.__initialized = true
+    _G.免广告启用 = false
+    _G.全皮肤启用 = false
+    _G.队长进房启用 = false
+    _G._speak = false
+    _G.__魂环开启 = false
+    _G.__超级音符开启 = false
+    _G.__音符特效开启 = false
+    _G.__随机烟花开启 = false
+    _G.__改名已执行 = false
+    _G.__上次状态 = {}
+    _G.__发言线程启动 = false
+
+    -- 新增全局标志
+    _G.__屏蔽死亡UI开启 = false
+    _G.__防止假死开启 = false
+    _G.__爬行开启 = false
+    _G.__彩色聊天开启 = false
+    _G.__防假死线程启动 = false
+
+    -- ★ 启动扫描：记录所有文件初始状态，不触发 ★
+    local 功能列表 = {
+        "队长进房", "获取皮肤", "免广告", "魂环", "改名", "超级音符特效", "音符特效", "随机烟花",
+        "屏蔽死亡UI", "防止假死", "获取全喷漆", "幻影旋转", "返回出生点",
+        "打开工匠台", "人物大小", "爬行", "彩色聊天", "创建云服",
+        "追踪玩家", "获取迷你点"
+    }
+    for _, ft in ipairs(功能列表) do
+        local f = io.open(EAnb66678 .. ft, "rb")
+        if f then
+            local c = f:read("*a")
+            f:close()
+            if c then
+                _G.__上次状态[ft] = (c:gsub("^%s+", ""):gsub("%s+$", ""))
+            end
+        end
+    end
+end
+
+local function readFileFull(path)
+    local f = io.open(path,"r")
+    if not f then return nil end
+    local c = f:read("*a")
+    f:close()
+    if not c then return nil end
+    return (c:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function readFileRaw(path)
+    local f = io.open(path, "rb")
+    if not f then return nil end
+    local c = f:read("*a")
+    f:close()
+    return c
+end
+
+function load_msg(msg)
+    if type(msg) == "function" then
+        local ok, err = pcall(msg)
+        if not ok then
+            ShowGameTipsWithoutFilter("执行错误: "..tostring(err))
+        end
+    else
+        local success, result = pcall(loadstring, msg)
+        if success and type(result) == "function" then
+            result()
+        end
+    end
+end
+
+function os_load(ft, msgis, msgno)
+    local path = EAnb66678 .. ft
+    local f = io.open(path, "rb")
+    if not f then
+        _G.__上次状态[ft] = nil
+        return
+    end
+    local content = f:read("*a")
+    f:close()
+    if not content or #content == 0 then return end
+
+    content = content:gsub("^%s+", ""):gsub("%s+$", "")
+
+    if content ~= _G.__上次状态[ft] then
+        _G.__上次状态[ft] = content
+        if content == "1" then
+            load_msg(msgis)
+        elseif content == "0" then
+            load_msg(msgno)
+        end
+    end
+end
+
+local function safeRun(func)
+    local ok,err = pcall(func)
+    if not ok then
+        ShowGameTipsWithoutFilter("Error 错误:"..tostring(err))
+    end
+end
+
+--==================== 功能函数区 ====================
+
+--=========队长进房=========
+function 队长进房开启()
+    safeRun(function()
+        if ClientCurGame and ClientCurGame:isInGame() then
+            _G.队长进房启用 = true
+            local content = { id = 1, uin = 1000, vipTime = 9999 }
+            SandboxLuaMsg["sendToHost"]("DISPATCHER_BROADCAST_FROM_CLIENT", content)
+            ShowGameTipsWithoutFilter("#cFF7aada队长进房开启成功")
+        else
+            ShowGameTipsWithoutFilter("#cFF7aada请先进房间")
+        end
+    end)
+end
+function 队长进房关闭()
+    _G.队长进房启用 = false
+    ShowGameTipsWithoutFilter("#cFF7aada队长进房已关闭")
+end
+
+--=========获取皮肤=========
+function 获取皮肤开启()
+    safeRun(function()
+        _G.全皮肤启用 = true
+        AccountManager:getAccountData().Account.BillDataSvr.RoleSkinNum = 1000
+        local t = {}
+        for i = 1, 1000 do t[i] = {ExpireTime = -1, SkinID = i} end
+        AccountManager:getAccountData().Account.BillDataSvr.RoleSkinInfo = t
+        AccountManager.useRoleSkinModel = function(self, skinid) return true end
+        ShowGameTipsWithoutFilter('#cFF7aada全皮肤开启成功')
+    end)
+end
+function 获取皮肤关闭()
+    _G.全皮肤启用 = false
+    AccountManager:getAccountData().Account.BillDataSvr.RoleSkinNum = 0
+    AccountManager:getAccountData().Account.BillDataSvr.RoleSkinInfo = {}
+    AccountManager.useRoleSkinModel = nil
+    ShowGameTipsWithoutFilter("#cFF7aada全皮肤已关闭")
+end
+
+--=========免广告=========
+local old_TriggerToPlayADWithMsgbox
+local old_TriggerToPlayADWithMsgboxNew
+function 免广告开启()
+    if _G.免广告启用 then return end
+    if not old_TriggerToPlayADWithMsgbox then
+        old_TriggerToPlayADWithMsgbox = TriggerToPlayADWithMsgbox
+        old_TriggerToPlayADWithMsgboxNew = TriggerToPlayADWithMsgboxNew
+    end
+    _G.免广告启用 = true
+
+    function DeveloperStoreItemADBtn(param)
+        isExtract = param.isExtract
+        GetInst("DevelopStoreDataManager"):SetUserClickPropNumber(
+            GetInst("DevelopStoreDataManager"):GetUserClickPropNumber(),
+            param and param.propId
+        )
+        entryType = param.entryType
+        threadpool:work(function()
+            DeveloperStoreAdGetItem(false, "")
+        end)
+    end
+
+    function TriggerToPlayADWithMsgbox(adname, _successCallback, _failedCallBack, msg, triggerID)
+        _successCallback()
+    end
+    function TriggerToPlayADWithMsgboxNew(adname, _successCallback, _failedCallBack, msg, triggerID)
+        _successCallback()
+    end
+
+    ShowGameTipsWithoutFilter("#cFF7aada免广告开启成功")
+end
+function 免广告关闭()
+    _G.免广告启用 = false
+    ShowGameTipsWithoutFilter("#cFF7aada免广告已关闭")
+end
+
+--=========自动发言=========
+function 自动发言开启()
+    if _G._speak then return end
+    _G._speak = true
+    ShowGameTipsWithoutFilter('#cFF7aada自动发言开启成功')
+
+    threadpool:work(function()
+        local c = 1
+        while _G._speak do
+            local ok, err = pcall(function()
+                if ClientCurGame and ClientCurGame:isInGame() then
+                    local text = ""
+                    local f = io.open(EAnb66678 .. "发言内容", "rb")
+                    if f then
+                        local content = f:read("*a")
+                        f:close()
+                        if content then 
+                            text = (content:gsub("[\r\n]+$", ""))
+                        end
+                    end
+                    if text == "" then text = "Hello" end
+
+                    ClientCurGame:sendChat(text .. c)
+                    c = c + 1
+                end
+            end)
+            if not ok then
+                ShowGameTipsWithoutFilter("发送错误: "..tostring(err))
+            end
+
+            local wait_ms = 1000
+            local f2 = io.open(EAnb66678 .. "发言间隔", "rb")
+            if f2 then
+                local s = f2:read("*a")
+                f2:close()
+                if s then
+                    local n_str = s:gsub("%s+", "")
+                    local n = tonumber(n_str)
+                    if n and n >= 100 then wait_ms = n end
+                end
+            end
+            threadpool:wait(wait_ms / 1000)
+        end
+    end)
+end
+function 自动发言关闭()
+    _G._speak = false
+    ShowGameTipsWithoutFilter("#cFF7aada自动发言已关闭")
+end
+
+--=========魂环特效=========
+local function 魂环特效()
+    local x, y, z = CurMainPlayer:getPosition(0, 0, 0)
+    local new_x = x / 100
+    local new_y = y / 100
+    local new_z = z / 100
+
+    CurWorld:playSoundAndParticleEffect(new_x, new_y, new_z, 'ent.3501.move1', 100, 50, false, new_x, new_y, new_z, 0, 1, 100)
+
+    CurWorld:playSoundAndParticleEffect(new_x, new_y, new_z, 0, 0, 0, 0, new_x, new_y, new_z, 'particles/dl_golden.ent', 12, 20)
+    threadpool:wait(0.1)
+    CurWorld:playSoundAndParticleEffect(new_x, new_y, new_z, 0, 0, 0, 0, new_x, new_y, new_z, 'particles/dl_gules.ent', 10, 20)
+    threadpool:wait(0.1)
+    CurWorld:playSoundAndParticleEffect(new_x, new_y, new_z, 0, 0, 0, 0, new_x, new_y, new_z, 'particles/dl_black.ent', 8, 20)
+    threadpool:wait(0.1)
+    CurWorld:playSoundAndParticleEffect(new_x, new_y, new_z, 0, 0, 0, 0, new_x, new_y, new_z, 'particles/dl_purple.ent', 6, 20)
+    threadpool:wait(0.1)
+    CurWorld:playSoundAndParticleEffect(new_x, new_y, new_z, 0, 0, 0, 0, new_x, new_y, new_z, 'particles/dl_white.ent', 4, 20)
+    threadpool:wait(0.1)
+    CurWorld:playSoundAndParticleEffect(new_x, new_y, new_z, 0, 0, 0, 0, new_x, new_y, new_z, 'particles/dl_yellow.ent', 2, 20)
+end
+
+function 魂环开启()
+    if _G.__魂环开启 then return end
+    _G.__魂环开启 = true
+    ShowGameTipsWithoutFilter("#cFF7aada魂环开启成功")
+
+    threadpool:work(function()
+        while _G.__魂环开启 do
+            if ClientCurGame and ClientCurGame:isInGame() then
+                pcall(魂环特效)
+            end
+            threadpool:wait(0.4)
+        end
+    end)
+end
+function 魂环关闭()
+    _G.__魂环开启 = false
+    ShowGameTipsWithoutFilter("#cFF7aada魂环已关闭")
+end
+
+--=========改名=========
+function 改名开启()
+    if _G.__改名已执行 then
+        ShowGameTipsWithoutFilter("#cFF7aada改名已执行过，如需再次改名请先关闭")
+        return
+    end
+    _G.__改名已执行 = true
+
+    safeRun(function()
+        local name = readFileFull(EAnb66678 .. "改名内容")
+        if not name or name == "" then
+            ShowGameTipsWithoutFilter("#cFF7aada改名内容为空")
+            return
+        end
+        if #name > 29 then
+            ShowGameTipsWithoutFilter("#cFF7aada名字不可设置太长")
+            return
+        end
+        if ClientCurGame and ClientCurGame:isInGame() then
+            local param = {name = name, targetid = AccountManager:getUin()}
+            ScriptSupportTask:reportTaskToHost(SSTASKID.ACTOR_SET_NAME, param)
+            local param2 = {show = true, targetid = AccountManager:getUin()}
+            ScriptSupportTask:reportTaskToHost(SSTASKID.ACTOR_SHOW_NAME, param2)
+            ShowGameTipsWithoutFilter("#cFF7aada改名成功 -> " .. name)
+        else
+            ShowGameTipsWithoutFilter("#cFF7aada请先进入游戏")
+        end
+    end)
+end
+function 改名关闭()
+    _G.__改名已执行 = false
+    ShowGameTipsWithoutFilter("#cFF7aada改名已重置，可再次使用")
+end
+
+--=========超级音符特效=========
+local function 超级音符特效()
+    local x, y, z = CurMainPlayer:getPosition(0, 0, 0)
+    local new_x = x / 100
+    local new_y = y / 100
+    local new_z = z / 100
+    CurWorld:playSoundAndParticleEffect(new_x, new_y, new_z, 0, 0, 0, 0, new_x, new_y, new_z, 'particles/music01.ent', 999, 100)
+    CurWorld:playSoundAndParticleEffect(new_x, new_y, new_z, 0, 0, 0, 0, new_x, new_y, new_z, 'particles/music02.ent', 999, 100)
+end
+
+function 超级音符特效开启()
+    if _G.__超级音符开启 then return end
+    _G.__超级音符开启 = true
+    ShowGameTipsWithoutFilter("#cFF7aada超级音符特效开启成功")
+
+    threadpool:work(function()
+        while _G.__超级音符开启 do
+            if ClientCurGame and ClientCurGame:isInGame() then
+                pcall(超级音符特效)
+            end
+            threadpool:wait(1)
+        end
+    end)
+end
+function 超级音符特效关闭()
+    _G.__超级音符开启 = false
+    ShowGameTipsWithoutFilter("#cFF7aada超级音符特效已关闭")
+end
+
+--=========音符特效=========
+local function 音符特效()
+    local x, y, z = CurMainPlayer:getPosition(0, 0, 0)
+    local new_x = x / 100
+    local new_y = y / 100
+    local new_z = z / 100
+    CurWorld:playSoundAndParticleEffect(new_x, new_y, new_z, 0, 0, 0, 0, new_x, new_y, new_z, 'particles/music01.ent', 1, 100)
+    CurWorld:playSoundAndParticleEffect(new_x, new_y, new_z, 0, 0, 0, 0, new_x, new_y, new_z, 'particles/music02.ent', 1, 100)
+end
+
+function 音符特效开启()
+    if _G.__音符特效开启 then return end
+    _G.__音符特效开启 = true
+    ShowGameTipsWithoutFilter("#cFF7aada音符特效开启成功")
+
+    threadpool:work(function()
+        while _G.__音符特效开启 do
+            if ClientCurGame and ClientCurGame:isInGame() then
+                pcall(音符特效)
+            end
+            threadpool:wait(1)
+        end
+    end)
+end
+function 音符特效关闭()
+    _G.__音符特效开启 = false
+    ShowGameTipsWithoutFilter("#cFF7aada音符特效已关闭")
+end
+
+--=========随机烟花=========
+local function 随机烟花循环()
+    while _G.__随机烟花开启 do
+        local p = ClientCurGame:getPlayerByUin(AccountManager:getUin())
+        if p then
+            p:createFirework(13, math.random(150502, 150505))
+        end
+        threadpool:wait(0.5)
+    end
+end
+
+function 随机烟花开启()
+    if _G.__随机烟花开启 then return end
+    _G.__随机烟花开启 = true
+    ShowGameTipsWithoutFilter("#cFF7aada随机烟花开启成功")
+    threadpool:work(随机烟花循环)
+end
+function 随机烟花关闭()
+    _G.__随机烟花开启 = false
+    ShowGameTipsWithoutFilter("#cFF7aada随机烟花已关闭")
+end
+
+--=========屏蔽死亡UI=========
+function 屏蔽死亡UI开启()
+    if _G.__屏蔽死亡UI开启 then return end
+    _G.__屏蔽死亡UI开启 = true
+    local m = GetInst("MiniUIManager")
+    if m then
+        m._origOpenUI = m.OpenUI
+        m.OpenUI = function(s, n, ...)
+            if n == "DeathFrame" or n == "BattleDeathFrame" then
+                return
+            end
+            return m._origOpenUI(s, n, ...)
+        end
+    end
+    ShowGameTipsWithoutFilter("#cFF7aada屏蔽死亡UI开启成功")
+end
+function 屏蔽死亡UI关闭()
+    _G.__屏蔽死亡UI开启 = false
+    local m = GetInst("MiniUIManager")
+    if m and m._origOpenUI then
+        m.OpenUI = m._origOpenUI
+        m._origOpenUI = nil
+    end
+    ShowGameTipsWithoutFilter("#cFF7aada屏蔽死亡UI已关闭")
+end
+
+--=========防止假死=========
+function 防止假死开启()
+    if _G.__防止假死开启 then return end
+    _G.__防止假死开启 = true
+    ShowGameTipsWithoutFilter("#cFF7aada防止假死开启成功")
+
+    if not _G.__防假死线程启动 then
+        _G.__防假死线程启动 = true
+        threadpool:work(function()
+            while _G.__防止假死开启 do
+                pcall(function()
+                    SandboxLuaMsg.sendToHost(SANDBOX_LUAMSG_NAME.GLOBAL.MULTII_GAME_MEMBER_ON_RESUME_TOHOST, {})
+                end)
+                threadpool:wait(0.01)
+            end
+            _G.__防假死线程启动 = false
+        end)
+    end
+end
+function 防止假死关闭()
+    _G.__防止假死开启 = false
+    ShowGameTipsWithoutFilter("#cFF7aada防止假死已关闭")
+end
+
+--=========获取全喷漆=========
+function 获取全喷漆开启()
+    safeRun(function()
+        for i = 1, 999 do
+            GetInst("ShopPaintDataManager"):addOwnedPaint({ownedTime = -1, spray_id = i})
+        end
+        ShowGameTipsWithoutFilter("#cFF7aada获取全喷漆成功")
+    end)
+end
+function 获取全喷漆关闭()
+    -- 一次性功能，无需关闭
+end
+
+--=========幻影旋转=========
+function 幻影旋转开启()
+    safeRun(function()
+        if CurMainPlayer then
+            CurMainPlayer:PlayAnimByName(600197, 1, true)
+            ShowGameTipsWithoutFilter("#cFF7aada幻影旋转执行")
+        end
+    end)
+end
+function 幻影旋转关闭()
+    -- 一次性功能
+end
+
+--=========返回出生点=========
+function 返回出生点开启()
+    safeRun(function()
+        if CurMainPlayer then
+            CurMainPlayer:teleportHome()
+            ShowGameTipsWithoutFilter("#cFF7aada已传送回出生点")
+        end
+    end)
+end
+function 返回出生点关闭()
+    -- 一次性功能
+end
+
+--=========打开工匠台=========
+function 打开工匠台开启()
+safeRun(函数()
+GetInst("UGCCommon")：OpenUI("ToolBoxFrame"、"minui/miniworld/adventure"、"ToolBoxFrameAutoGen")
+ShowGameTipsWithoutFilter("#cFF7aada打开工匠台")
+    end)
+end
+function 打开工匠台关闭()
+    -- 一次性功能
+end
+
+--=========人物大小=========
+function 人物大小开启()
+safeRun(函数()
+        local v_str = readFileFull(EAnb66678 .. "人物大小数值")
+local v=tonumber(v_str)
+如果不是v，那么
+ShowGameTipsWithoutFilter("#cFF7aada人物大小数值无效")
+返回
+结束
+如果CurMainPlayer，则
+CurMainPlayer:setCustomScale(v)
+CurMainPlayer:syncCustomScale()
+ShowGameTipsWithoutFilter("#cFF7aada人物大小已设为"..v)
+结束
+结束)
+结束
+function 人物大小关闭()
+    -- 可选恢复默认，这里留空
+结束
+
+--=========爬行=========
+function爬行开启()
+if_G.__爬行开启，则返回结束
+_G.__爬行开启=true
+线程池：工作(函数()
+本地isInGame=ClientCurGame和ClientCurGame:isInGame()
+如果isInGame，则
+线程池：等待(0.01)
+本地playerID=AccountManager:getUin()
+UGCGetInst('DataSycMgr')：SyncPackByMethod('Player'，'SetCrawl'，playerid，true)
+ShowGameTipsWithoutFilter("#cFF7aada爬行开启成功")
+其他
+ShowGameTipsWithoutFilter('#cFF7aada请先进入房间')
+结束
+结束)
+结束
+function 爬行关闭()
+如果不是_G.__爬行开启，则返回结束
+_G.__爬行开启=false
+线程池：工作(函数()
+本地isInGame=ClientCurGame和ClientCurGame:isInGame()
+如果isInGame，则
+线程池：等待(0.01)
+本地playerID=AccountManager:getUin()
+UGCGetInst('DataSycMgr')：SyncPackByMethod('Player'，'SetCrawl'，playerid，false)
+ShowGameTipsWithoutFilter("#cFF7aada爬行关闭成功")
+其他
+ShowGameTipsWithoutFilter('#cFF7aada请先进入房间')
+结束
+结束)
+结束
+
+--=========彩色聊天=========
+function 彩色聊天开启()
+    if _G.__彩色聊天开启 then
+ShowGameTipsWithoutFilter("#cFF7aada彩色聊天已开启")
+返
+回
+    
+则
+ShowGameTipsWithoutFilter("#cFF7aada彩色聊天已开启")
+回
+束
+e
+t
+g
+局部功能padHex(n)
+返回string.format('%02X'，n)
+束
+局部函数getGradientColor(i，total)
+束
+局部比率=(i-1)/(总计-1)
+局部r=数学楼层(255+0*比率+0.5)
+局部g=数学楼层(170+(238-170)*比率+0.5)
+局部b=数学楼层(255+(187-255)*比率+0.5)
+return'#c'..padHex(r)..padHex(g)..padHex(b)
+束
+函数ClientCurGame:sendChat(msg)
+局部字符={}
+本地idx=1
+g
+本地b=消息：字节(idx)
+局部cl=1
+如果b>=192且b<=223，则cl=2
+否则，如果b>=224且b<=239，则cl=3
+否则，如果b>=240且b<=247，则cl=4
+束
+table.insert(chars，msg:sub(idx，idx+cl-1))
+l
+束
+局部结果={}
+h
+table.insert(结果，getGradientColor(i，#chars)..ch)
+束
+orig(self，table.concat(result))
+束
+ShowGameTipsWithoutFilter("#cFF7aada彩色聊天开启成功")
+束
+n
+则
+t
+e
+        
+ShowGameTipsWithoutFilter("#cFF7aada彩色聊天已关闭")
+他
+        
+束
+束
+
+=
+n
+safeRun(函数()
+l
+GetInst('Roomservice')：ReqCreateCloudRoomByMap(数字，{forceQuickUpCSRoom=true}，无，无，无)
+ShowGameTipsWithoutFilter("#cFF7aada创建云服请求已发送")
+结束)
+束
+n
+    
+束
+
+=
+function追踪玩家开启()
+safeRun(函数()
+o
+则
+ShowGameTipsWithoutFilter("#cFF7aada追踪迷你号无效")
+回
+束
+本地roomInfo=GetInst("Roomservice")：ReqQuickUpPlayerRoomInfo(targetUin，无)
+则
+d
+d
+则
+本地RET=GetInst("Roomservice")：ReqJoinDesQuickupCSRoom(roomid，{
+mustNopwd=true，
+room_from="social"，
+rentDebug=false，
+场景=18，
+AppID=1000，
+超时=8，
+e
+}、“”、帮助)
+如果ret，则
+ShowGameTipsWithoutFilter("#cFF7aada成功加入云服房间")
+其他
+ShowGameTipsWithoutFilter("#cFF7aada房间人数已满")
+结束
+其他
+ShowGameTipsWithoutFilter("#cFF7aada获取房间信息失败")
+结束
+其他
+ShowGameTipsWithoutFilter("#cFF7aada玩家不在云服")
+结束
+结束)
+结束
+function追踪玩家关系()
+    -- 一次性功能
+结束
+
+--=========获取迷你点=========
+function 获取迷你点开启()
+safeRun(函数()
+AccountManager:ad_finish(27，{platform_id=1072})
+ShowGameTipsWithoutFilter("#cFF7aada获取迷你点成功")
+结束)
+结束
+function 获取迷你点关闭()
+    -- 一次性功能
+结束
+
+-- ★★★ 自动发言独立监听线程（只启动一次）★★★
+如果不是_G.__发言线程启动，则
+_G.__发言线程启动=true
+线程池：工作(函数()
+而真做
+线程池：等待(0.5)
+本地路径=EAnb66678.."自动发言"
+本地f=io.open(路径，"rb")
+如果是f，则
+本地内容=f：读取("*a")
+F：关关()
+如果内容，则
+content=content:gsub("^%s+"，"")：gsub("%s+$"，"")
+如果content=="1"且not_G._speak，则
+                        自动发言开启()
+否则，如果内容=="0"和_G._speak，则
+                        自动发言关闭()
+结束
+结束
+结束
+结束
+结束)
+结束
+
+--====================注册====================
+os_load("队长进房", 队长进房开启, 队长进房关闭)
+os_load("获取皮肤", 获取皮肤开启, 获取皮肤关闭)
+os_load("免广告", 免广告开启, 免广告关闭)
+os_load(“魂环”，灵魂环境开启，灵魂环境关闭)
+os_load("改名", 改名开启, 改名关闭)
+os_load("超级音符特效", 超级音符特效开启, 超级音符特效关闭)
+os_load("音符特效", 音符特效开启, 音符特效关闭)
+os_load(随机烟花，随机烟花启启，随机烟花关关)
+os_load("屏蔽死亡UI", 屏蔽死亡UI开启, 屏蔽死亡UI关闭)
+os_load("防止假死", 防止假死开启, 防止假死关闭)
+os_load(《获取全喷漆》，获取全喷漆开启，获取全喷漆相关)
+os_load("幻影旋转", 幻影旋转开启, 幻影旋转关闭)
+os_load("返回出生点", 返回出生点开启, 返回出生点关闭)
+os_load("打开工匠台", 打开工匠台开启, 打开工匠台关闭)
+os_load("人物大小", 人物大小开启, 人物大小关闭)
+OS_load("爬行"，爬行开启，爬行关闭)
+os_load("彩色聊天", 彩色聊天开启, 彩色聊天关闭)
+os_load("创建云服", 创建云服开启, 创建云服关闭)
+os_load("追踪玩家", 追踪玩家开启, 追踪玩家关闭)
+os_load("获取迷你点", 获取迷你点开启, 获取迷你点关闭)
+-- ★ 自动发言不在这里注册，用上面的专用线程处理

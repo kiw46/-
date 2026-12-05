@@ -1,0 +1,343 @@
+if not _G.ystar_notice_show then
+   ShowGameTipsWithoutFilter("#cFF69B4月亮湾加载成功")
+   ShowGameTipsWithoutFilter("#cFF69B4欢迎使用a月亮湾")
+    MessageBox(4, '#cFF69B4a月亮湾辅助公告\n\n欢迎使用a月亮湾辅助，希望大家能多多支持')
+    _G.ystar_notice_show = true
+end
+
+-- ★★★ 只在第一次执行时初始化全局变量 ★★★
+if not _G.__initialized then
+    _G.__initialized = true
+    _G.免广告启用 = false
+    _G.全皮肤启用 = false
+    _G.__彩色聊天开启 = false
+    _G.__超级音符开启 = false
+    _G.__超级音符线程 = false
+    _G.__拦截防沉迷开启 = false
+    _G.__拦截防沉迷循环 = false
+end
+
+-- ★★★ 每次加载脚本都重置开关标志 ★★★
+_G.免广告启用 = false
+_G.全皮肤启用 = false
+_G.__彩色聊天开启 = false
+_G.__超级音符开启 = false
+
+-- 出错兜底：不把异常甩给游戏
+local function safeRun(func)
+    local ok,err = pcall(func)
+    if not ok then
+        ShowGameTipsWithoutFilter("Error 错误:"..tostring(err))
+    end
+end
+
+--=========获取皮肤=========
+local function 取账号表()
+    local ok, d = pcall(function() return AccountManager:getAccountData() end)
+    if not ok or d == nil then return nil end
+    if d.Account ~= nil and d.Account.BillDataSvr ~= nil then return d.Account end
+    if d.BillDataSvr ~= nil then return d end
+    return nil
+end
+
+function 获取皮肤开启()
+    safeRun(function()
+        local acc = 取账号表()
+        if acc == nil then
+            _G.全皮肤启用 = false
+            ShowGameTipsWithoutFilter("#cFF0000Ystar:账号数据还没加载，请先进入房间再开")
+            return
+        end
+        _G.全皮肤启用 = true
+        acc.BillDataSvr.RoleSkinNum = 1000
+        local t = {}
+        for i = 1, 1000 do t[i] = {ExpireTime = -1, SkinID = i} end
+        acc.BillDataSvr.RoleSkinInfo = t
+        AccountManager.useRoleSkinModel = function(self, skinid) return true end
+        ShowGameTipsWithoutFilter("#cFF69B4Ystar:全皮肤开启成功")
+    end)
+end
+function 获取皮肤关闭()
+    safeRun(function()
+        _G.全皮肤启用 = false
+        local acc = 取账号表()
+        if acc ~= nil then
+            acc.BillDataSvr.RoleSkinNum = 0
+            acc.BillDataSvr.RoleSkinInfo = {}
+        end
+        AccountManager.useRoleSkinModel = nil
+        ShowGameTipsWithoutFilter("#cFF69B4Ystar:全皮肤已关闭")
+    end)
+end
+--=========超级音符特效=========
+local function 超级音符特效()
+    local x, y, z = CurMainPlayer:getPosition(0, 0, 0)
+    local nx, ny, nz = x / 100, y / 100, z / 100
+    CurWorld:playSoundAndParticleEffect(nx, ny, nz, 0, 0, 0, 0, nx, ny, nz, 'particles/music01.ent', 999, 100)
+    CurWorld:playSoundAndParticleEffect(nx, ny, nz, 0, 0, 0, 0, nx, ny, nz, 'particles/music02.ent', 999, 100)
+end
+function 超级音符特效开启()
+    if _G.__超级音符开启 then return end
+    _G.__超级音符开启 = true
+    if _G.__超级音符线程 then return end
+    _G.__超级音符线程 = true
+    ShowGameTipsWithoutFilter("#cFF69B4Ystar:超级音符特效开启成功")
+    threadpool:work(function()
+        while _G.__超级音符开启 do
+            if ClientCurGame and ClientCurGame:isInGame() then pcall(超级音符特效) end
+            threadpool:wait(1)
+        end
+        _G.__超级音符线程 = false
+    end)
+end
+function 超级音符特效关闭()
+    _G.__超级音符开启 = false
+    ShowGameTipsWithoutFilter("#cFF69B4Ystar:超级音符特效已关闭")
+end
+--=========拦截防沉迷=========
+-- 从 mini 后端 yunfu_visit.lua 移植
+local function __killAntiUI()
+    pcall(function()
+        local mgr = GetInst and GetInst("MiniUIManager")
+        if mgr == nil then return end
+        if mgr.IsShown and mgr:IsShown("anti_addiction_mainAutoGen") then
+            pcall(function() mgr:CloseUI("anti_addiction_mainAutoGen") end)
+        end
+        local ui = mgr.GetUI and mgr:GetUI("anti_addiction_mainAutoGen")
+        if ui then
+            pcall(function() if ui.Hide then ui:Hide() end end)
+            pcall(function() if ui.Close then ui:Close() end end)
+            pcall(function() if mgr.DestroyUI then mgr:DestroyUI("anti_addiction_mainAutoGen") end end)
+        end
+    end)
+end
+function 拦截防沉迷开启()
+    if _G.__拦截防沉迷开启 then return end
+    _G.__拦截防沉迷开启 = true
+    pcall(function()
+        local mgr = GetInst and GetInst("MiniUIManager")
+        if mgr and mgr.OpenUI and not _G.__anti_origOpenUI then
+            _G.__anti_origOpenUI = mgr.OpenUI
+            mgr.OpenUI = function(self, name, a1, a2, a3, a4)
+                if name == "anti_addiction_mainAutoGen" then return end
+                return _G.__anti_origOpenUI(self, name, a1, a2, a3, a4)
+            end
+        end
+        if mgr and mgr.AddPackage and not _G.__anti_origAddPackage then
+            _G.__anti_origAddPackage = mgr.AddPackage
+            mgr.AddPackage = function(self, pkg, a1, a2)
+                if pkg == "anti_addiction_mainAutoGen" then return end
+                return _G.__anti_origAddPackage(self, pkg, a1, a2)
+            end
+        end
+        if _G.AntiAddictionModule and not _G.__anti_module_hooked then
+            _G.__anti_module_hooked = true
+            for k, v in pairs(_G.AntiAddictionModule) do
+                if type(v) == "function" then
+                    pcall(function() _G.AntiAddictionModule[k] = function(...) __killAntiUI() end end)
+                end
+            end
+        end
+        if _G.LoginManager and _G.LoginManager.NotifyCustomEvent and not _G.__anti_origNotify then
+            _G.__anti_origNotify = _G.LoginManager.NotifyCustomEvent
+            _G.LoginManager.NotifyCustomEvent = function(self, evt, ...)
+                if evt == (_G.LoginManager.EVENT_FLOATLOGIN_DLG_BACK_LOGIN_VIEW or "FLOATLOGIN_DLG_BACK_LOGIN_VIEW") then return end
+                return _G.__anti_origNotify(self, evt, ...)
+            end
+        end
+        __killAntiUI()
+        if not _G.__拦截防沉迷循环 then
+            _G.__拦截防沉迷循环 = true
+            threadpool:work(function()
+                while _G.__拦截防沉迷开启 do
+                    __killAntiUI()
+                    threadpool:wait(2)
+                end
+                _G.__拦截防沉迷循环 = false
+            end)
+        end
+    end)
+    ShowGameTipsWithoutFilter("#cFF69B4Ystar:拦截防沉迷开启成功")
+end
+function 拦截防沉迷关闭()
+    _G.__拦截防沉迷开启 = false
+    pcall(function()
+        local mgr = GetInst and GetInst("MiniUIManager")
+        if mgr then
+            if _G.__anti_origOpenUI then mgr.OpenUI = _G.__anti_origOpenUI; _G.__anti_origOpenUI = nil end
+            if _G.__anti_origAddPackage then mgr.AddPackage = _G.__anti_origAddPackage; _G.__anti_origAddPackage = nil end
+        end
+        if _G.LoginManager and _G.__anti_origNotify then
+            _G.LoginManager.NotifyCustomEvent = _G.__anti_origNotify
+            _G.__anti_origNotify = nil
+        end
+        _G.__anti_module_hooked = nil
+        _G.__拦截防沉迷循环 = false
+    end)
+    ShowGameTipsWithoutFilter("#cFF69B4Ystar:拦截防沉迷已关闭")
+end
+--========================================================
+-- 飞行 / 人物穿墙（原型取自 流星雨(全源).lua 的 feixing / SetPierceState）
+-- 面板「属性类 → 飞行 / 人物穿墙」控制
+--========================================================
+
+function feixing()
+    local p = ClientCurGame and ClientCurGame:getMainPlayer()
+    if not p then return end
+    local cs = GetCurrentCSRoomId()
+    if cs and cs ~= "" then
+        pcall(function()
+            ScriptSupportTask:reportTaskToHost(SSTASKID.PLAYER_CHANGE_MOVE_TYPE,
+                { moveType = 1, objid = AccountManager:getUin() })
+        end)
+    end
+    pcall(function() p:setFlying(true) end)
+    ShowGameTipsWithoutFilter("飞行开启成功")
+end
+
+function feixing1()
+    local p = ClientCurGame and ClientCurGame:getMainPlayer()
+    local cs = GetCurrentCSRoomId()
+    if cs and cs ~= "" then
+        pcall(function()
+            ScriptSupportTask:reportTaskToHost(SSTASKID.PLAYER_CHANGE_MOVE_TYPE,
+                { moveType = 0, objid = AccountManager:getUin() })
+        end)
+    end
+    if p then pcall(function() p:setFlying(false) end) end
+    ShowGameTipsWithoutFilter("飞行关闭成功")
+end
+
+function SetPierceState(a)
+    local p = ClientCurGame and ClientCurGame:getMainPlayer()
+    if not p then return end
+    if a and a.id then
+        pcall(function() p:callPierceCommand() end)
+        ShowGameTipsWithoutFilter("开启穿墙")
+    else
+        pcall(function() p:callPierceCloseCommand() end)
+        ShowGameTipsWithoutFilter("关闭穿墙")
+    end
+end
+--========================================================
+-- 取自 visit_664cd7c8feb4.lua：魂环/爬行/迷你点/工匠台/幻影旋转
+--========================================================
+
+local function 魂环一次()
+    local x, y, z = CurMainPlayer:getPosition(0, 0, 0)
+    local nx, ny, nz = x / 100, y / 100, z / 100
+    CurWorld:playSoundAndParticleEffect(nx, ny, nz, 'ent.3501.move1', 100, 50, false, nx, ny, nz, 0, 1, 100)
+    local 层 = {
+        { 'particles/dl_golden.ent', 12 },
+        { 'particles/dl_gules.ent', 10 },
+        { 'particles/dl_black.ent', 8 },
+        { 'particles/dl_purple.ent', 6 },
+        { 'particles/dl_white.ent', 4 },
+        { 'particles/dl_yellow.ent', 2 },
+    }
+    for i = 1, #层 do
+        CurWorld:playSoundAndParticleEffect(nx, ny, nz, 0, 0, 0, 0, nx, ny, nz, 层[i][1], 层[i][2], 20)
+        threadpool:wait(0.1)
+    end
+end
+
+function 魂环开启()
+    if _G.__魂环开启 then return end
+    _G.__魂环开启 = true
+    ShowGameTipsWithoutFilter("#cFF69B4魂环开启成功")
+    threadpool:work(function()
+        while _G.__魂环开启 do
+            if ClientCurGame and ClientCurGame:isInGame() then
+                pcall(魂环一次)
+            end
+            threadpool:wait(0.4)
+        end
+    end)
+end
+
+function 魂环关闭()
+    _G.__魂环开启 = false
+    ShowGameTipsWithoutFilter("#cFF69B4魂环已关闭")
+end
+
+
+
+
+
+function 打开工匠台开启()
+    pcall(function()
+        GetInst("UGCCommon"):OpenUI("ToolBoxFrame", "miniui/miniworld/adventure", "ToolBoxFrameAutoGen")
+        ShowGameTipsWithoutFilter("#cFF69B4打开工匠台")
+    end)
+end
+
+function 打开工匠台关闭()
+end
+
+function 获取迷你点开启()
+    pcall(function()
+        AccountManager:ad_finish(27, { platform_id = 1072 })
+        ShowGameTipsWithoutFilter("#cFF69B4获取迷你点成功")
+    end)
+end
+
+function 获取迷你点关闭()
+end
+--========================================================
+-- 自动复活
+--========================================================
+
+function 自动复活开启()
+    if _G.__cn16 then return end
+    _G.__cn16 = true
+    ShowGameTipsWithoutFilter("#cFF69B4自动复活开启成功")
+    threadpool:work(function()
+        while _G.__cn16 do
+            pcall(function()
+                if CurMainPlayer then
+                    local hp = CurMainPlayer:getAttrib():getHP()
+                    if not (hp and hp >= 1) then
+                        pcall(function() ClientCurGame:getMainPlayer():revive(0) end)
+                    end
+                end
+            end)
+            threadpool:wait(0.03)
+        end
+    end)
+end
+
+function 自动复活关闭()
+    _G.__cn16 = false
+    ShowGameTipsWithoutFilter("#cFF69B4自动复活已关闭")
+end
+
+local __e = {}
+
+function 扩展背包开启()
+    local p = CurMainPlayer
+    if not p then return end
+    pcall(function()
+        if not __e.have and p.HaveExtBackPack then
+            __e.have = p.HaveExtBackPack
+            p.HaveExtBackPack = function(self) return true end
+        end
+    end)
+    pcall(function()
+        if not __e.cnt and p.GetExtBackPackGridCount then
+            __e.cnt = p.GetExtBackPackGridCount
+            p.GetExtBackPackGridCount = function(self) return 90 end
+        end
+    end)
+    pcall(function()
+        local c = GetInst and GetInst("RoleAttrFrameCtrl")
+        if c and c.ResehExtBackPackLab then c:ResehExtBackPackLab() end
+    end)
+    ShowGameTipsWithoutFilter("#cFF69B4扩展背包:已开(打开背包重开看第4个入口)")
+end
+
+function 扩展背包关闭()
+    local p = CurMainPlayer
+    pcall(function() if __e.have and p then p.HaveExtBackPack = __e.have; __e.have = nil end end)
+    pcall(function() if __e.cnt and p then p.GetExtBackPackGridCount = __e.cnt; __e.cnt = nil end end)
+    ShowGameTipsWithoutFilter("#cFFD24A扩展背包已关闭")
+end
